@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 488 80" role="img" aria-labelledby="name">
+  <title id="name">Spiroflux</title>
+  <defs>
+    <linearGradient id="spectrum" x1="0" x2="1" y1=".15" y2=".85">
+      <stop stop-color="#6fffff"/>
+      <stop offset=".35" stop-color="#00eaff"/>
+      <stop offset=".65" stop-color="#528bff"/>
+      <stop offset="1" stop-color="#d375ff"/>
+    </linearGradient>
+    <linearGradient id="ice" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#6affff"/>
+      <stop offset="1" stop-color="#0bd9ff"/>
+    </linearGradient>
+    <filter id="halo" x="-35%" y="-35%" width="170%" height="170%">
+      <feGaussianBlur stdDeviation="3"/>
+    </filter>
+    <ellipse id="petal" rx="33.5" ry="13.5"/>
+    <mask id="weave" x="-40" y="-40" width="80" height="80" maskUnits="userSpaceOnUse">
+      <g fill="none" stroke="#fff" stroke-width="2.5">
+        <use xlink:href="#petal"/>
+        <use xlink:href="#petal" transform="rotate(30)"/>
+        <use xlink:href="#petal" transform="rotate(60)"/>
+        <use xlink:href="#petal" transform="rotate(90)"/>
+        <use xlink:href="#petal" transform="rotate(120)"/>
+        <use xlink:href="#petal" transform="rotate(150)"/>
+      </g>
+    </mask>
+    <rect id="rose" x="-35" y="-35" width="70" height="70" fill="url(#spectrum)" mask="url(#weave)"/>
+  </defs>
+  <g transform="translate(40 40)">
+    <use xlink:href="#rose" filter="url(#halo)" opacity=".8"/>
+    <use xlink:href="#rose"/>
+  </g>
+  <g transform="translate(98 23) skewX(-11)" fill="#f3fbff" fill-rule="evenodd">
+    <path d="M43 0 37 8H12Q10 8 10 10.5T12 13H33Q43 13 43 23V24Q43 34 33 34H0L6 26H31Q33 26 33 23.5T31 21H10Q0 21 0 11V10Q0 0 10 0Z"/>
+    <path d="M48 34V0H80Q90 0 90 10V14Q90 24 80 24H58V34ZM58 8V16H77Q80 16 80 13V11Q80 8 77 8Z"/>
+    <path d="M95 0H105V34H95Z"/>
+    <path d="M111 34V0H143Q153 0 153 10V13Q153 22 144 22L156 34H142L131 23H121V34ZM121 8V15H140Q143 15 143 12V11Q143 8 140 8Z"/>
+    <path d="M170 0H191Q203 0 203 12V22Q203 34 191 34H170Q158 34 158 22V12Q158 0 170 0ZM173 8Q168 8 168 13V21Q168 26 173 26H188Q193 26 193 21V13Q193 8 188 8Z"/>
+    <g fill="url(#ice)">
+      <path d="M209 34V0H250L244 8H219V14H244V22H219V34Z"/>
+      <path d="M253 0H263V26H290L284 34H253Z"/>
+      <path d="M292 0H302V21Q302 26 307 26H321Q326 26 326 21V0H336V22Q336 34 324 34H304Q292 34 292 22Z"/>
+      <path d="M339 0H353L362 11 372 0H385L369 17 385 34H371L361.5 23 352 34H338L355 16.8Z"/>
+    </g>
+  </g>
+</svg>
