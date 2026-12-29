@@ -9,8 +9,6 @@ main{display:grid;grid-template-rows:clamp(66px,10vh,110px) 1fr clamp(162px,21vh
 header,nav,button,.secondary,.stats strong,.controls,label span,#task{display:flex;align-items:center}
 header{padding:0 3.6vw;justify-content:space-between}
 .brand{width:clamp(194px,18vw,315px)}
-.run-title{position:absolute;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:12px;white-space:nowrap;letter-spacing:.18em;text-transform:uppercase;font-size:clamp(12px,1vw,17px);font-weight:650}
-.run-title svg{color:var(--cyan);width:36px;height:auto;stroke-width:3;filter:drop-shadow(0 0 7px #06dfffaa)}
 nav{gap:12px}
 button{color:#d5ecff;font:600 16px Exo,sans-serif;background:#081429bf;border:1px solid #335072;border-radius:50%;width:44px;height:44px;justify-content:center;cursor:pointer;transition:background .2s,color .2s,border-color .2s;touch-action:manipulation}
 button:hover,button.active{background:#05374a;color:var(--cyan);border-color:var(--cyan)}
@@ -50,7 +48,6 @@ h1{font-size:28px;margin:0 0 18px;font-weight:650}
 #copy b{color:var(--cyan)}
 dialog button{width:100%;height:48px;border-radius:12px}
 .primary{margin-top:26px;color:#001329;background:var(--cyan);border:none;font-weight:700}
-#again{margin-top:10px}
 .board{position:relative;display:grid;grid-template-rows:clamp(74px,10vh,100px) minmax(0,1fr);min-height:0}
 .arena{position:relative;touch-action:none;cursor:grab}
 .arena:active{cursor:grabbing}
@@ -105,7 +102,6 @@ output{font-size:.87em;white-space:nowrap;letter-spacing:0}
 #copy .new{color:var(--cyan);font-weight:700}
 dialog{max-height:90dvh}
 #score.big{font-size:clamp(19px,2.1vw,41px)}
-@media(max-width:940px){.run-title{font-size:11px;gap:7px;letter-spacing:.1em}.run-title svg{width:27px}}
 @media(max-width:1100px){
  .controls{width:75vw;gap:20px}.pair{flex-direction:column;gap:2px}
  input{height:26px;margin-top:1px}
@@ -125,8 +121,6 @@ dialog{max-height:90dvh}
  #combo{font-size:11px;top:100%}
  .brand{width:clamp(134px,39vw,184px)}
  nav{gap:7px}button{width:36px;height:36px}
- .run-title{top:calc(68px + env(safe-area-inset-top));font-size:9px;letter-spacing:.06em;gap:5px}
- .run-title svg{width:18px}
  .radar{position:absolute;top:23px;width:37vw;min-width:0}
  .track{margin-top:10px}
  .readout{font-size:11px}
@@ -147,7 +141,6 @@ dialog{max-height:90dvh}
  main{grid-template-rows:44px 1fr 104px}
  .board{grid-template-rows:42px 1fr}
  .brand{width:135px}button{width:32px;height:32px}nav{gap:6px}
- .run-title{top:15px;font-size:10px}
  .hud{margin:auto;grid-template-columns:1fr 2fr 1fr}
  .stats{display:flex;flex-direction:row;align-items:center;gap:6px}
  .stats strong{font-size:16px}.secondary{font-size:10px}.eyebrow{display:none}
@@ -161,5 +154,5 @@ dialog{max-height:90dvh}
  #combo{font-size:10px}
 }
 
-@media(max-width:380px){.run-title{font-size:8px}.radar{width:33vw} .stats strong{font-size:18px} #score.big{font-size:14px}label{font-size:12px}}
-@media(max-width:620px) and (orientation:landscape){.run-title{font-size:9px}.run-title svg,.secondary svg{display:none}}
+@media(max-width:380px){.radar{width:33vw} .stats strong{font-size:18px} #score.big{font-size:14px}label{font-size:12px}}
+@media(max-width:620px) and (orientation:landscape){.secondary svg{display:none}}

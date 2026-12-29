@@ -276,7 +276,7 @@ function crystal(p,i,dt){
   dot(c,0,0,radius,active?'#033843ed':'#26172cc7');
   arc(c,0,0,radius,hue,4);
   arc(c,0,0,radius+14,hue+'70',2.4);
-  if(p.aligned && !active && running){
+  if(aim && p.aligned && !active && running){
     for(let j=0;j<3;j++){
       const a=j*TAU/3+(reduced?0:now*2);
       arc(c,0,0,radius+24,'#78ffec',6,a,a+1.32);
@@ -339,12 +339,11 @@ function route(){
   c.save();c.translate(travel,0);
   paintGears(c,{...g,orbit,ring,spin,penAngle:spin,fast});
   c.restore();
-  if(!running||track.crash)return;
-  const dots=aim?80:warning?65:20;
-  for(let i=1;i<=dots;i++){
-    const t=i*.02;
+  if(!aim||!running||track.crash)return;
+  for(let i=1;i<=40;i++){
+    const t=i*.04;
     const q=tip(g,orbit+g.orbitRate*t,spin+g.spinRate*t,track.positionAfter(t));
-    if(i%2===0)dot(c,q.x,q.y,.009,warning?'#ff8b99':'#96edffac');
+    dot(c,q.x,q.y,.009,warning?'#ff8b99':'#96edffac');
   }
 }
 function effects(dt){
@@ -442,7 +441,6 @@ function openModal(type){
     (newBest?'<div class="new">Новый рекорд!</div>':'Рекорд · '+best)+
     '<div id="summary"><span>Дистанция<b>'+track.meters+' м</b></span><span>Кристаллы<b>'+track.count+'</b></span><span>Время<b>'+$('time').textContent+'</b></span></div>';
   $('go').textContent=end?'Ещё заезд':help?'Понятно':'Продолжить';
-  $('again').hidden=!end;
   dialog.showModal();
 }
 function resume(replay=false){
@@ -454,7 +452,6 @@ function resume(replay=false){
 $('help').onclick=()=>openModal('help');
 $('pause').onclick=()=>openModal('pause');
 $('go').onclick=()=>resume(true);
-$('again').onclick=()=>resume();
 dialog.oncancel=e=>{e.preventDefault();resume()};
 $('launch').onclick=launch;
 $('boost').onclick=()=>{if(!track.crash&&!mode)setBoost(!fast)};

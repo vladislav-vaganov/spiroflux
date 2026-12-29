@@ -7,22 +7,19 @@
 <title>Spiroflux — неоновый спирограф</title>
 <meta name="description" content="Настрой шестерни спирографа и собирай кристаллы на неоновой трассе. Уклоняйся от мин и лазеров в бесконечном заезде.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 <script defer src="landscape.js"></script>
 <script defer src="sound.js?v=4"></script>
 <script defer src="endless.js"></script>
 <script defer src="hazards.js"></script>
 <script defer src="gears.js"></script>
-<script defer src="game.js?v=4"></script>
+<script defer src="game.js?v=5"></script>
 </head>
 <body>
 <canvas id="sky" aria-hidden="true"></canvas>
 <main>
 <header>
 <img src="logo.svg" alt="Spiroflux" class="brand">
-<div class="run-title">
-<svg viewBox="0 0 42 22" aria-hidden="true"><path d="M21 11C13-1 2-1 2 11s11 12 19 0S40-1 40 11s-11 12-19 0Z"/></svg>Бесконечный заезд
-</div>
 <nav aria-label="Игра">
 <button id="sound" title="Выключить звук" aria-label="Выключить звук">
 <svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="on" d="M16 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/><path class="off" d="m16 9 6 6m-6 0 6-6"/></svg>
@@ -80,7 +77,6 @@
 <h1></h1>
 <div id="copy"></div>
 <button class="primary" id="go">Продолжить</button>
-<button id="again">К настройкам</button>
 </dialog>
 </body>
 </html>
