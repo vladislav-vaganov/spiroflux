@@ -5,24 +5,24 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#040719">
 <title>Spiroflux — неоновый спирограф</title>
-<meta name="description" content="Настрой шестерни спирографа и собирай кристаллы на неоновой трассе. 100 уровней неоновой головоломки.">
+<meta name="description" content="Настрой шестерни спирографа и собирай кристаллы на неоновой трассе. Уклоняйся от мин и лазеров в бесконечном заезде.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=4">
 <script defer src="landscape.js"></script>
-<script defer src="sound.js"></script>
-<script defer src="levels.js"></script>
+<script defer src="sound.js?v=4"></script>
+<script defer src="endless.js"></script>
+<script defer src="hazards.js"></script>
 <script defer src="gears.js"></script>
-<script defer src="game.js"></script>
+<script defer src="game.js?v=4"></script>
 </head>
 <body>
 <canvas id="sky" aria-hidden="true"></canvas>
 <main>
 <header>
 <img src="logo.svg" alt="Spiroflux" class="brand">
-<section class="level" aria-label="Прогресс">
-<div>Уровень <b id="level">01</b><span class="max"> / 100</span></div>
-<div id="steps" aria-label="Прогресс в десятке"></div>
-</section>
+<div class="run-title">
+<svg viewBox="0 0 42 22" aria-hidden="true"><path d="M21 11C13-1 2-1 2 11s11 12 19 0S40-1 40 11s-11 12-19 0Z"/></svg>Бесконечный заезд
+</div>
 <nav aria-label="Игра">
 <button id="sound" title="Выключить звук" aria-label="Выключить звук">
 <svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="on" d="M16 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/><path class="off" d="m16 9 6 6m-6 0 6-6"/></svg>
@@ -38,10 +38,13 @@
 <strong id="score">0000</strong><div id="combo"></div>
 <div class="secondary"><svg viewBox="0 0 24 24"><path d="M6 4h12v5c0 5-3 7-6 7s-6-2-6-7zM6 6H2q0 6 5 6m11-6h4q0 6-5 6m-5 4v4m-4 0h8"/></svg><span>Рекорд</span> <b id="best">0</b></div>
 </div>
-<div class="track" aria-label="Прогресс на трассе"><div id="fill"></div><div id="markers"></div></div>
+<div class="radar">
+<div class="readout"><span><b id="distance">0</b> м</span><span id="multiplier">×1</span></div>
+<div class="track" aria-label="Кристаллы и препятствия впереди"><i class="here"></i><div id="markers"></div></div>
+</div>
 <div class="stats right">
 <div class="eyebrow">Кристаллы</div>
-<strong><svg class="gem" viewBox="0 0 24 32"><path d="M12 1 23 16 12 31 1 16Z" fill="#ffae25" stroke="#fff499"/><path fill="#fffbb3" d="M12 1v15H1Z"/><path fill="#ff7607" d="M12 31V16h11Z"/><path fill="#ffffcd" d="m12 6 4 10-4 8-4-8Z"/></svg><span id="caught">0</span><small>/</small><span id="total">3</span></strong>
+<strong><svg class="gem" viewBox="0 0 24 32"><path d="M12 1 23 16 12 31 1 16Z" fill="#ffae25" stroke="#fff499"/><path fill="#fffbb3" d="M12 1v15H1Z"/><path fill="#ff7607" d="M12 31V16h11Z"/><path fill="#ffffcd" d="m12 6 4 10-4 8-4-8Z"/></svg><span id="caught">0</span></strong>
 <div class="secondary"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 5V2m-3 0h6m3 5 2-2m-8 4v5l3 1"/></svg><b id="time">00:00</b></div>
 </div>
 </div>
@@ -51,7 +54,7 @@
 </div>
 </section>
 <footer>
-<div id="task" role="status">Настрой шестерни и нажми «Старт»</div>
+<div id="task" role="status">Собирай кристаллы и избегай красных мин</div>
 <div class="controls">
 <div class="pair">
 <label><span>Кольцо</span><output id="outerOut"></output>
@@ -59,7 +62,7 @@
 <label><span>Скорость</span><output id="driveOut"></output>
 <input type="range" min="0" max="16" step="1" id="drive" aria-label="Обороты кольца в минуту"></label>
 </div>
-<button id="launch"><svg viewBox="0 0 24 24"><path d="M6 4 20 12 6 20z"/></svg><span>Старт</span></button>
+<button id="launch" data-state="start"><svg viewBox="0 0 24 24" class="play-icon"><path d="M6 4 20 12 6 20z"/></svg><svg viewBox="0 0 24 24" class="shield-icon"><path d="M12 2 21 5v6q0 7-9 11-9-4-9-11V5z"/><path d="m8 12 3 3 5-6"/></svg><span>Старт</span></button>
 <div class="pair small">
 <label><span>Шестерня</span><output id="innerOut"></output>
 <input type="range" min="20" max="46" step="1" id="inner" aria-label="Число зубьев малой шестерни"></label>
@@ -68,8 +71,8 @@
 </div>
 </div>
 <div class="actions">
-<button id="boost" title="Ускорить время вдвое (Shift)" aria-label="Ускорить время вдвое" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M14 2 4 14h7l-1 8 10-12h-7z"/></svg></button>
-<button id="hint" title="Подсказка без бонуса за скорость" aria-label="Подсказка без бонуса за скорость"><svg viewBox="0 0 24 24"><path d="M9 17c0-4-3.5-4.1-3.5-9a6.5 6.5 0 0 1 13 0c0 4.9-3.5 5-3.5 9ZM10 21h4"/></svg></button>
+<button id="boost" title="Двойная скорость и очки за кристаллы (Shift)" aria-label="Двойная скорость и очки за кристаллы" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M14 2 4 14h7l-1 8 10-12h-7z"/></svg></button>
+<button id="aim" title="Показать траекторию пера" aria-label="Показать траекторию пера" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/><circle cx="12" cy="12" r="1"/></svg></button>
 </div>
 </footer>
 </main>
@@ -77,8 +80,7 @@
 <h1></h1>
 <div id="copy"></div>
 <button class="primary" id="go">Продолжить</button>
-<button id="restart">Повторить уровень</button>
-<button id="again">Начать с первого уровня</button>
+<button id="again">К настройкам</button>
 </dialog>
 </body>
 </html>

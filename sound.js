@@ -13,6 +13,7 @@
   ];
   let ctx, music, effects, timer, next, hat, step = 0, chapter = 0;
   let enabled = true, active = false, boosted = false;
+  let impact, nextWarning = 0;
 
   function bus() {
     const node = ctx.createGain();
@@ -93,6 +94,7 @@
     if ((!enabled || !active) && effects) {
       fade(effects);
       effects = null;
+      nextWarning = 0;
     }
     if (active && enabled && !music) {
       music = bus();
@@ -142,6 +144,44 @@
     hit(combo = 1, perfect) {
       const n = melody[Math.max(0, combo - 1) % melody.length];
       chime(perfect ? [n, n + 7, n + 12] : [n], .048, .53);
+    },
+    shield() {
+      if (!effects) return;
+      const t = ctx.currentTime;
+      note(effects, t, 49, .086, .34, 'triangle', 26, .035);
+      note(effects, t, 76, .046, .42, 'sine', 11, .063);
+    },
+    block() {
+      if (!effects) return;
+      const t = ctx.currentTime;
+      note(effects, t, 68, .105, .17, 'triangle', -17, .002);
+      note(effects, t + .022, 84, .047, .21, 'sine', 8, .004);
+    },
+    warning() {
+      if (!effects || ctx.currentTime < nextWarning) return;
+      const t = ctx.currentTime;
+      nextWarning = t + .45;
+      note(effects, t, 83, .067, .13, 'triangle', -4, .005);
+    },
+    crash() {
+      if (!effects) return;
+      // Low-passed noise leaves a short rumble after the initial impact.
+      if (!impact) {
+        impact = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * .54), ctx.sampleRate);
+        const samples = impact.getChannelData(0);
+        let low = 0;
+        for (let i = 0; i < samples.length; i++) {
+          const age = i / ctx.sampleRate;
+          low += (Math.random() * 2 - 1 - low) * (.045 + .85 * Math.exp(-age * 28));
+          samples[i] = low * .22 * Math.min(1, age * 800) * Math.exp(-age * 9);
+        }
+      }
+      const src = ctx.createBufferSource(), t = ctx.currentTime;
+      src.buffer = impact;
+      src.connect(effects);
+      src.start(t);
+      note(effects, t, 48, .18, .54, 'triangle', -24, .004);
+      note(effects, t, 70, .08, .23, 'triangle', -33, .002);
     },
     miss() {
       if (effects) note(effects, ctx.currentTime, 55, .13, .32, 'triangle', -12);

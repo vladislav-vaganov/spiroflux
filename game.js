@@ -2,20 +2,22 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const TAU=Math.PI*2, clamp=(x,lo=0,hi=1)=>Math.min(hi,Math.max(lo,x));
-const {sin,cos,hypot,floor,round}=Math;
+const {sin,cos,floor,round}=Math;
 const pad=(n,k=2)=>String(n).padStart(k,'0');
 const dialog=document.querySelector('dialog'), sliders=['outer','drive','inner','spin'].map($);
-const levels=window.spiroLevels;
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-let index,goal,targets,settings,score,elapsed,hinted,won,transition;
-let running=false,drag=null,now=0,last=0,mode='',remix=false;
-let trail,phase,pen,combo,lastHit,pending,fast,particles=[];
-let travel,pace,finish,lap,orbit,spin,ring;
+const settings=[90,10,36,70];
+let track,stage,previousBest,elapsed,impact,warning,toastUntil;
+let running=false,drag=null,now=0,last=0,mode='';
+let trail,phase,pen,fast=false,particles=[];
+let travel,orbit,spin,ring;
 let width,height,bg,dial,ink,fx,scale,origin,camera,pixel;
-const instruction='Настрой шестерни и нажми «Старт»';
+const instruction='Собирай кристаллы и избегай красных мин';
 function read(key) { try {return localStorage.getItem('spiroflux-'+key)} catch {return null} }
 function save(key,value) { try {localStorage.setItem('spiroflux-'+key,value)} catch {} }
-let best = +read('best') || 0, sound=read('sound')!=='off';
+
+// A campaign total and an endless-run record are different scores.
+let best=+read('endless-best')||0, sound=read('sound')!=='off', aim=read('aim')==='on';
 function setupSound(){
   synth.enable(sound);
   $('sound').classList.toggle('muted',!sound);
@@ -24,8 +26,6 @@ function setupSound(){
 }
 setupSound();
 $('sound').onclick=()=>{sound=!sound;save('sound',sound?'on':'off');setupSound();synth.unlock();synth.playing(running)};
-$('steps').innerHTML='<i></i>'.repeat(10);
-
 // Both angular speeds are independent. The contact point has the same
 // tangential velocity on each gear, which determines the carrier speed.
 function mechanism([N,drive,n,rpm]){
@@ -39,76 +39,75 @@ function tip(g,angle,rotation,x){
   return {x:x+radius*cos(angle)+g.penRadius*cos(rotation),
           y:radius*sin(angle)+g.penRadius*sin(rotation)};
 }
-function predict(g,t){
-  return tip(g,g.orbitRate*t,g.spinRate*t+Math.PI/g.innerTeeth,t*pace);
-}
-function makeRoute(count){
-  const g=mechanism(goal);
-  const route=[];
-  for(let i=0;i<count;i++){
-    const x=Math.max(1.48+i*(1.07+.045*(index%4)),i?route[i-1].x+.77:0);
-    const y=(i%2===0?-1:1)*(.35+.15*sin(i*3+index*.8));
-    let best=Infinity,chosen;
-    for(let j=0;j<=640;j++){
-      const t=(x-1.10+j*2.2/640)/pace;
-      const p=predict(g,t);
-      if(p.x<1.17 || (i && p.x-route[i-1].x<.58))continue;
-      const err=hypot((p.x-x)*1.5,p.y-y);
-      if(err<best){best=err;chosen={...p,at:t}}
-    }
-    // A moving crystal crosses its nominal position at the solution time.
-    const sway=!reduced && index>=5 && (index+i)%3<=floor(index/40) ? .06+.08*index/100 : 0;
-    route.push({...chosen,base:chosen.y,sway,lit:false,pulse:0});
-  }
-  return route;
-}
+
 function stopInput(){drag=null}
-function renderScore(){
-  $('score').textContent=pad(score+pending,4);
-  $('score').classList.toggle('big',score+pending>=10000);
-  $('best').textContent=best;
+function setText(el,text){
+  if(el.textContent!==String(text))el.textContent=text;
+}
+function renderStats(){
+  setText($('score'),pad(track.score,4));
+  $('score').classList.toggle('big',track.score>=10000);
+  setText($('best'),best);
+  setText($('caught'),track.count);
+  setText($('distance'),track.meters);
+  setText($('time'),pad(floor(elapsed/60))+':'+pad(floor(elapsed%60)));
+  setText($('multiplier'),'×'+(Math.max(1,track.chain)*(fast?2:1)));
+  $('combo').style.opacity=now<toastUntil?1:0;
+  if(running && track.score>best) {
+    best=track.score;
+    // Persist at collections, crashes and page exits, not on every frame.
+    setText($('best'),best);
+  }
+  const state=!running?'start':track.shield?'active':track.cooldown?'cooldown':'ready';
+  const launch=$('launch');
+  if(launch.dataset.state!==state)launch.dataset.state=state;
+  launch.classList.toggle('alert',state==='ready' && warning);
+  if(state==='cooldown')launch.style.setProperty('--charge',100*(1-track.cooldown/5)+'%');
+  setText(launch.querySelector('span'),state==='start'?'Старт':state==='active'?'Активен':
+    state==='cooldown'?Math.ceil(track.cooldown)+' с':'Щит');
+  const message=!running?instruction:track.crash?'Столкновение!':
+    warning?(track.cooldown?'Опасность! Измени узор':'Опасность! Включи щит'):
+    track.shield?'Щит активен':fast?'Двойная скорость и очки за кристаллы':
+    'Щит можно включить пробелом или касанием';
+  setText($('task'),message);
+  $('task').className=track.crash||warning?'warning':track.shield?'success':'';
 }
 function setBoost(enabled){
   fast=enabled;synth.boost(fast);
   $('boost').classList.toggle('active',fast);
   $('boost').setAttribute('aria-pressed',String(fast));
-  $('boost').title=fast?'Обычная скорость (Shift)':'Ускорить время вдвое (Shift)';
+  $('boost').title=fast?'Обычная скорость (Shift)':'Двойная скорость и очки за кристаллы (Shift)';
   $('boost').setAttribute('aria-label',$('boost').title);
 }
-function resetStroke(){
-  phase=travel=ring=orbit=0;
+function setAim(enabled){
+  aim=enabled;
+  $('aim').classList.toggle('active',aim);
+  $('aim').setAttribute('aria-pressed',String(aim));
+  $('aim').title=aim?'Скрыть траекторию пера':'Показать траекторию пера';
+  $('aim').setAttribute('aria-label',$('aim').title);
+}
+function start(play){
+  stopInput();
+  if(!track || track.crash)track=new SpiroTrack(reduced,best>0 || Boolean(track));
+  previousBest=best;
+  running=play;
+  toastUntil=impact=elapsed=stage=phase=travel=ring=orbit=0;
+  particles=[];warning=false;
   spin=Math.PI/settings[2];
   pen=tip(mechanism(settings),orbit,spin,0);
   trail=[{...pen,dx:0,dy:0,phase:0}];
-  for(const p of targets)if(!p.lit)p.y=crystalY(p,0);
-  $('fill').style.width='0%';
+  synth.stage(0);
+  if(play)synth.unlock();
+  synth.playing(play);
+  update();renderStats();
 }
-function level(i,repeat=false){
-  index=i;
-  const [a,b,count,u,v]=levels[i];
-  pace=.43+.19*index/99;
-  if(!repeat){
-    goal=index===0?[90,10,36,68]:[76+round(u*20),2+a%10,25+round(v*18),49+(a+3*b+index)%39];
-    if(remix)goal=[76+floor(Math.random()*21),floor(Math.random()*11),27+floor(Math.random()*15),55+floor(Math.random()*33)];
+function launch(){
+  if(mode||track.crash)return;
+  if(!running){start(true);return}
+  if(track.activate()){
+    synth.shield();burst(pen,13,'#6dffeb');
+    warning=false;renderStats();
   }
-  settings=index===0?[90,10,36,70]:[84+a%11,5+b%7,29+a%12,56+(b*3)%29];
-  targets=makeRoute(count);
-  finish=targets[count-1].x+1.17;
-  elapsed=transition=combo=pending=lap=0;lastHit=-Infinity;
-  running=won=hinted=false;particles=[];stopInput();
-  setBoost(false);
-  synth.stage(floor(index/10));
-  $('caught').textContent=0;$('caught').style.color='';
-  $('combo').textContent='';$('time').textContent='00:00';
-  renderScore();
-  $('total').textContent=count;$('level').textContent=pad(index+1);
-  [...$('steps').children].forEach((el,j)=>el.classList.toggle('lit',j<=index%10));
-  $('markers').innerHTML=targets.map(p=>'<i style="left:'+100*p.x/finish+'%"></i>').join('');
-  $('task').textContent=instruction;$('task').className='';
-  $('hint').className=''; $('hint').setAttribute('aria-pressed','false');
-  $('launch').className='';$('launch').querySelector('span').textContent='Старт';
-  $('launch').disabled=false;
-  resetStroke();update();
 }
 function update(){
   sliders.forEach((s,j)=>{
@@ -121,7 +120,7 @@ function update(){
   });
 }
 function change(j,value){
-  if(mode||won)return;
+  if(mode||track.crash)return;
   const s=sliders[j], next=clamp(round(value),+s.min,+s.max);
   if(next===settings[j])return;
   settings[j]=next;
@@ -131,18 +130,8 @@ function change(j,value){
     const aligned=orbit+(ring-orbit)*settings[0]/settings[2]+pitch/2;
     spin=aligned+pitch*round((spin-aligned)/pitch);
   }
-  $('hint').className='';$('hint').setAttribute('aria-pressed','false');
-  $('task').textContent=running?'Собирай кристаллы кончиком пера':instruction;
+
   update();
-}
-function run(){
-  if(won||mode)return;
-  synth.unlock();synth.playing(true);
-  running=true;lap++;combo=0;lastHit=-Infinity;
-  $('combo').textContent='';
-  resetStroke();particles=[];
-  $('launch').className='moving';$('launch').querySelector('span').textContent='Заново';
-  $('task').textContent=lap===1?'Собирай кристаллы кончиком пера':'Заезд '+lap+' · Собери оставшиеся кристаллы';
 }
 function burst(p,num,color){
   if(reduced)return;
@@ -151,32 +140,22 @@ function burst(p,num,color){
     particles.push({x:p.x,y:p.y,dx:cos(a)*v,dy:sin(a)*v,color,life:.45+Math.random()*.38});
   }
 }
-function collect(p){
-  p.lit=true;p.pulse=1;
-  combo=elapsed-lastHit<2.4?Math.min(combo+1,5):1;lastHit=elapsed;
-  pending+=combo*100;
-  const count=targets.filter(t=>t.lit).length;
-  $('caught').textContent=count;
-  $('markers').children[targets.indexOf(p)].className='lit';
-  $('caught').style.color='#59fff3';
-  $('combo').style.opacity=1;
-  $('combo').textContent=(combo>1?'×'+combo+'  ':'')+'+'+combo*100;
-  renderScore();
-  synth.hit(combo,combo>=4);
-  burst(p,17,'#52fff6');
-  if(count===targets.length)complete();
-}
-function complete(){
-  won=true;stopInput();synth.level();
-  $('launch').disabled=true;$('fill').style.width='100%';
-  const bonus=hinted?0:Math.max(0,500-floor(elapsed*10));
-  const points=pending+bonus;
-  score+=points;pending=0;
-  if(score>best){best=score;save('best',best)}
-  save('progress',JSON.stringify({next:(index+1)%levels.length,score:index===levels.length-1?0:score,remix}));
-  renderScore();
-  $('task').className='success';$('task').textContent='Уровень пройден  ·  +'+points;
-  for(const p of targets)burst(p,32,'#ffde70');
+
+function onEvent(type,p,bonus){
+  if(type==='collect'){
+    toastUntil=now+1;
+    $('combo').textContent='+'+bonus;
+    synth.hit(track.chain,track.chain>=4);
+    if(track.score>best)save('endless-best',track.score);
+    burst(p,17,'#52fff6');
+  }else if(type==='block'){
+    synth.block();burst(p,32,'#7cffe9');
+  }else{
+    stopInput();warning=false;
+    synth.crash();
+    burst(pen,46,'#ff4968');burst(pen,20,'#fff0c1');
+    save('endless-best',Math.max(best,track.score));
+  }
 }
 function resize(){
   pixel=Math.min(2,window.devicePixelRatio||1);
@@ -208,36 +187,35 @@ function glow(ctx,x,y,r,color){
   g.addColorStop(0,color);g.addColorStop(1,color.slice(0,7)+'00');
   ctx.fillStyle=g;ctx.fillRect(x-r,y-r,2*r,2*r);
 }
-function crystalY(p,t){return p.base+p.sway*sin((t-p.at)*1.85)}
-function hitRadius(){return .134-.044*index/99}
+
 function advance(dt){
   const g=mechanism(settings);
+  // Sample faster than the fastest nib can cross the smallest laser.
   const steps=Math.max(1,Math.ceil(dt*240)),step=dt/steps;
   for(let i=0;i<steps;i++){
     phase+=step;
     orbit+=g.orbitRate*step;spin+=g.spinRate*step;ring+=g.ringRate*step;
-    if(running&&!won)travel+=pace*step;
+    if(running){
+      track.move(step);
+      travel=track.x;
+    }
     pen=tip(g,orbit,spin,travel);
     trail.push({...pen,dx:.011*cos(spin),dy:.011*sin(spin),phase});
-    if(running&&!won){
-      for(const p of targets){
-        if(p.lit)continue;
-        p.y=crystalY(p,phase);
-        if(hypot(pen.x-p.x,pen.y-p.y)<hitRadius())collect(p);
-      }
+    if(running){
+      track.check(pen,fast,onEvent);
+      if(track.crash)break;
     }
   }
   let trim=0;
   while(trail[trim].phase<phase-5.8)trim++;
   if(trim)trail.splice(0,trim);
-  if(running&&!won){
-    $('fill').style.width=100*travel/finish+'%';
-    if(travel>=finish){
-      lap++;combo=0;lastHit=-Infinity;
-      $('combo').textContent='';
-      $('task').textContent='Заезд '+lap+' · Измени размер или скорость';
-      resetStroke();particles=[];
-    }
+  track.extend(width/scale);
+  if(running && !track.crash){
+    const danger=track.forecast((t,x)=>tip(g,orbit+g.orbitRate*t,spin+g.spinRate*t,x));
+    if(danger&&!warning)synth.warning();
+    warning=danger;
+    const next=Math.min(9,floor(track.meters/120));
+    if(next!==stage){stage=next;synth.stage(stage)}
   }
 }
 const palettes=[
@@ -250,7 +228,7 @@ const palettes=[
 function drawCurve(){
   const c=ink;
   const g=c.createLinearGradient(travel-1,-.55,travel+.93,.62);
-  palettes[(index+floor(index/10))%palettes.length].forEach((color,i)=>g.addColorStop(i/4,color));
+  palettes[stage%palettes.length].forEach((color,i)=>g.addColorStop(i/4,color));
   c.save();
   c.lineJoin='round';c.lineCap='round';
   c.globalCompositeOperation='lighter';
@@ -317,22 +295,37 @@ function crystal(p,i,dt){
   poly('#ffffdf',0,-35,16,0,0,29,-16,0);
   c.restore();
 }
+
+function radar(){
+  const markers=$('markers');
+  let i=0;
+  for(const p of track.items){
+    const pct=13+(p.x-travel)*11;
+    if(p.spent||pct<1||pct>99)continue;
+    const el=markers.children[i++]||markers.appendChild(document.createElement('i'));
+    el.className=p.lit?'lit':p.kind;
+    el.style.left=pct+'%';
+  }
+  while(markers.children.length>i)markers.lastChild.remove();
+}
 function route(){
   const c=dial;
-  // The dotted guide connects waypoints, not the pen trajectory.
+  const gems=track.items.filter(p=>p.kind==='gem');
   c.save();
   c.setLineDash([.018,.043]);
   c.strokeStyle='#6ccaff79';c.lineWidth=.006;c.lineCap='round';
-  c.beginPath();c.moveTo(.99,0);
-  let prev={x:.99,y:0};
-  for(const p of targets){
-    const mid=(p.x+prev.x)/2;
+  c.beginPath();
+  let prev=gems[0];
+  c.moveTo(prev.x,prev.y);
+  for(let i=1;i<gems.length;i++){
+    const p=gems[i],mid=(p.x+prev.x)/2;
     c.bezierCurveTo(mid,prev.y,mid,p.y,p.x,p.y);
     prev=p;
   }
-  c.lineTo(finish,prev.y);c.stroke();c.setLineDash([]);
-  for(let i=0;i<targets.length-1;i++){
-    const a=targets[i],b=targets[i+1];
+  c.stroke();c.setLineDash([]);
+  for(let i=0;i<gems.length-1;i++){
+    const a=gems[i],b=gems[i+1];
+    if(b.x-a.x>1.3)continue;
     const angle=Math.atan2(2*(b.y-a.y),b.x-a.x);
     c.save();c.translate((a.x+b.x)/2,(a.y+b.y)/2);c.rotate(angle);
     for(const x of [-.04,.01]){
@@ -346,14 +339,12 @@ function route(){
   c.save();c.translate(travel,0);
   paintGears(c,{...g,orbit,ring,spin,penAngle:spin,fast});
   c.restore();
-  // Check only the upcoming flight of the nib for aiming feedback.
-  for(const p of targets)p.aligned=false;
-  if(!running||won)return;
-  for(let i=1;i<=88;i++){
+  if(!running||track.crash)return;
+  const dots=aim?80:warning?65:20;
+  for(let i=1;i<=dots;i++){
     const t=i*.02;
-    const q=tip(g,orbit+g.orbitRate*t,spin+g.spinRate*t,travel+t*pace);
-    if(i<=24 && i%2===0)dot(c,q.x,q.y,.009,'#96edffac');
-    for(const p of targets)if(!p.lit && hypot(q.x-p.x,q.y-crystalY(p,phase+t))<hitRadius())p.aligned=true;
+    const q=tip(g,orbit+g.orbitRate*t,spin+g.spinRate*t,track.positionAfter(t));
+    if(i%2===0)dot(c,q.x,q.y,.009,warning?'#ff8b99':'#96edffac');
   }
 }
 function effects(dt){
@@ -374,7 +365,29 @@ function effects(dt){
     line(c,pen.x,pen.y-len,pen.x,pen.y+len,'#c7ffff99',.004);
   }
   c.globalCompositeOperation='source-over';
-  targets.forEach((p,i)=>crystal(p,i,dt));
+
+  if(warning && !track.crash){
+    const r=.092+(reduced?0:.013*sin(now*10));
+    for(let i=0;i<4;i++)arc(c,pen.x,pen.y,r,'#ff4962',.012,i*TAU/4+.16,(i+1)*TAU/4-.16);
+  }
+  if(track.shield){
+    const radius=.116+.008*sin(now*7);
+    glow(c,pen.x,pen.y,.19,'#32ffd7b3');
+    arc(c,pen.x,pen.y,radius,'#57ffe7',.009);
+    arc(c,pen.x,pen.y,radius+.025,'#b3ffea',.013,-TAU/4,TAU*(track.shield/2-.25));
+  }
+  track.items.forEach((p,i)=>{
+    const x=(p.x-camera)*scale+origin;
+    if(p.spent||x<-.45*scale||x>width+.45*scale)return;
+    if(p.kind==='gem')crystal(p,i,dt);
+    else paintHazard(c,p,now,reduced);
+  });
+  if(track.crash && !reduced){
+    c.globalAlpha=clamp(1-impact*1.7);
+    arc(c,pen.x,pen.y,.08+impact*.77,'#ff5868',.018);
+    glow(c,pen.x,pen.y,.42,'#ff2b46aa');
+    c.globalAlpha=1;
+  }
   for(const p of particles){
     p.life-=dt;p.x+=p.dx*dt;p.y+=p.dy*dt;
     c.globalAlpha=clamp(p.life*2);
@@ -385,7 +398,7 @@ function effects(dt){
 function paint(dt){
   if(scale<=0)return;
   // Advance the mechanism across the viewport, then let the camera follow.
-  const lead=(width*.48-origin)/scale;
+  const lead=(width*.41-origin)/scale;
   camera=travel-lead*(1-Math.exp(-travel/(lead*1.35)));
   paintLandscape(bg,innerWidth,innerHeight,reduced?0:camera*scale);
   for(const c of [dial,ink,fx]){
@@ -393,90 +406,88 @@ function paint(dt){
     c.clearRect(0,0,width,height);
     c.translate(origin-camera*scale,height/2);c.scale(scale,scale);
   }
-  route();drawCurve();effects(dt);
+  radar();route();drawCurve();effects(dt);
 }
+
 function frame(ms){
   const dt=clamp((ms-last)/1000,0,.065);last=ms;
-  if(!mode && fx){
+  if(!mode && fx && scale>0){
     now+=dt;
-    if(won){
-      transition+=dt;
-      if(transition>=1.18){
-        if(index+1===levels.length)openModal('finish');
-        else level(index+1);
-      }
+    if(track.crash){
+      impact+=dt;
+      if(impact>=.58)openModal('over');
     }else{
-      if(running){
-        elapsed+=dt;
-        if(combo && elapsed-lastHit>2.4){
-          $('combo').style.opacity=0;combo=0;
-        }
-      }
+      if(running)elapsed+=dt;
       advance(dt*(fast?2:1));
     }
-    const time=pad(floor(elapsed/60))+':'+pad(floor(elapsed%60));
-    if($('time').textContent!==time)$('time').textContent=time;
-    paint(dt);
+    renderStats();paint(dt);
   }
   requestAnimationFrame(frame);
 }
+
 function openModal(type){
+  if(mode||track.crash&&type!=='over')return;
   mode=type;stopInput();synth.playing(false);
-  const end=type==='finish', help=type==='help';
-  const reset=type==='reset';
-  dialog.querySelector('h1').textContent=end?'Все 100 уровней пройдены':help?'Как играть':reset?'Начать сначала?':'Пауза';
-  $('copy').innerHTML=end?'<b>'+score+' очков</b><p>Рекорд на этом устройстве — '+best+'</p>':help?
-    'До старта перо рисует на месте. Чем больше зубьев, тем крупнее шестерня. Меняй обороты, чтобы увидеть, как перестраиваются лепестки.<p>Нажми <b>Старт</b> и собирай кристаллы кончиком пера. Настройки работают и на ходу. Дуги вокруг кристалла означают, что перо пройдёт рядом.</p><p>Если что-то пропустишь, начнётся новый заезд. Собранные кристаллы сохранятся. Молния ускоряет время, лампочка подбирает настройки и отключает бонус за скорость.</p>Стрелки меняют размер и скорость малой шестерни, A/D и W/S — кольца. Пробел запускает заезд.':
-    reset?'Прогресс этой партии сбросится. Рекорд сохранится.':'Уровень '+pad(index+1)+' · '+(score+pending)+' очков';
-  $('go').textContent=end?'Играть с новыми узорами':help?'Понятно':reset?'Отмена':'Продолжить';
-  $('again').hidden=type!=='pause'&&!reset;
-  $('again').textContent=reset?'Сбросить прогресс':'Начать с первого уровня';
-  $('restart').hidden=type!=='pause'||won;
-  if(!dialog.open)dialog.showModal();
+  const end=type==='over', help=type==='help';
+  dialog.querySelector('h1').textContent=end?'Заезд окончен':help?'Как играть':'Пауза';
+  const newBest=end&&track.score>previousBest;
+  const reason=track.crash?.kind==='gate'?'Перо задело лазер':'Перо задело мину';
+  $('copy').innerHTML=help?
+    '<b>Собирай золото кончиком пера.</b> Пропуски не останавливают заезд. За метр получаешь 1 очко, за кристалл — 100. Собери следующий за 3,5 секунды игрового времени, чтобы увеличить множитель до ×5.'+
+    '<p>Красные мины и лазеры опасны только для пера. Шестерни и след могут проходить сквозь них. При угрозе измени узор или включи <b>щит на 2 игровые секунды</b>. На перезарядку уйдёт ещё 5 секунд.</p>'+
+    '<p>Пробел запускает заезд. На ходу пробел или касание поля включает щит. Молния или Shift удваивает скорость игры и очки за кристаллы. Прицел показывает будущую траекторию.</p>'+
+    'Меняй размер и обороты ползунками. Для малой шестерни используй стрелки или веди по полю вбок и вверх-вниз. Для кольца — A/D и W/S.':
+    (end?'<div class="reason">'+reason+'</div>':'')+
+    '<div class="result">'+track.score+'</div>'+
+    (newBest?'<div class="new">Новый рекорд!</div>':'Рекорд · '+best)+
+    '<div id="summary"><span>Дистанция<b>'+track.meters+' м</b></span><span>Кристаллы<b>'+track.count+'</b></span><span>Время<b>'+$('time').textContent+'</b></span></div>';
+  $('go').textContent=end?'Ещё заезд':help?'Понятно':'Продолжить';
+  $('again').hidden=!end;
+  dialog.showModal();
 }
-function resume(reset=false){
-  if(reset||mode==='finish'){
-    remix=mode==='finish';score=0;level(0);
-    save('progress',JSON.stringify({next:0,score,remix}));
-  }
-  mode='';dialog.close();synth.playing(running);
+function resume(replay=false){
+  const end=mode==='over';
+  mode='';dialog.close();
+  if(end){setBoost(false);start(replay)}
+  else synth.playing(running);
 }
-$('restart').onclick=()=>{level(index,true);resume()};
-$('boost').onclick=()=>{if(!won&&!mode)setBoost(!fast)};
 $('help').onclick=()=>openModal('help');
 $('pause').onclick=()=>openModal('pause');
-$('go').onclick=()=>resume();
-$('again').onclick=()=>mode==='reset'?resume(true):openModal('reset');
+$('go').onclick=()=>resume(true);
+$('again').onclick=()=>resume();
 dialog.oncancel=e=>{e.preventDefault();resume()};
-$('launch').onclick=run;
-$('hint').onclick=()=>{
-  if(won||mode)return;
-  hinted=true;settings=goal.slice();update();
-  if(running)run();else resetStroke();
-  $('hint').className='active';$('hint').setAttribute('aria-pressed','true');
-  $('task').textContent=running?'Подсказка включена · Следи за пером':'Настройки подобраны · Нажми «Старт»';
-};
+$('launch').onclick=launch;
+$('boost').onclick=()=>{if(!track.crash&&!mode)setBoost(!fast)};
+$('aim').onclick=()=>{setAim(!aim);save('aim',aim?'on':'off')};
 sliders.forEach((s,j)=>s.oninput=()=>{
-  if(won||mode)s.value=settings[j];else change(j,s.valueAsNumber);
+  if(track.crash||mode)s.value=settings[j];else change(j,s.valueAsNumber);
 });
 $('play').onpointerdown=e=>{
-  if(e.button!==0||drag||mode||won)return;
+  if(e.button!==0||drag||mode||track.crash)return;
   e.currentTarget.setPointerCapture(e.pointerId);
-  drag={id:e.pointerId,x:e.clientX,y:e.clientY,start:settings.slice()};
+  drag={id:e.pointerId,x:e.clientX,y:e.clientY,start:settings.slice(),moved:false};
 };
 $('play').onpointermove=e=>{
   if(!drag||drag.id!==e.pointerId)return;
+  if(!drag.moved && Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<6)return;
+  drag.moved=true;
   change(2,drag.start[2]+(e.clientX-drag.x)*13/scale);
   change(3,drag.start[3]-(e.clientY-drag.y)*32/scale);
+};
+$('play').onpointerup=e=>{
+  if(drag?.id!==e.pointerId)return;
+  if(!drag.moved && running)launch();
+  drag=null;
 };
 $('play').onlostpointercapture=e=>{if(drag?.id===e.pointerId)drag=null};
 const keyMap={KeyA:[0,-1],KeyD:[0,1],KeyW:[1,1],KeyS:[1,-1],
   ArrowLeft:[2,-1],ArrowRight:[2,1],ArrowUp:[3,1],ArrowDown:[3,-1]};
+
 window.addEventListener('keydown',e=>{
   if(mode||e.metaKey||e.altKey||e.ctrlKey)return;
   if(e.key==='Escape'){e.preventDefault();if(!e.repeat)openModal('pause');return}
-  if(e.code==='Space' && !e.target.matches('button:focus-visible')){
-    e.preventDefault();if(!e.repeat)run();return;
+  if(e.code==='Space' && (running || !e.target.matches('button:focus-visible'))){
+    e.preventDefault();if(!e.repeat)launch();return;
   }
   if(e.key==='Shift'&&!e.repeat){$('boost').click();return}
   if(e.target.matches('input')&&e.key.startsWith('Arrow'))return;
@@ -488,15 +499,14 @@ window.addEventListener('keydown',e=>{
   }
 });
 window.addEventListener('blur',stopInput);
+window.addEventListener('pagehide',()=>save('endless-best',best));
 document.addEventListener('visibilitychange',()=>{
-  if(document.hidden&&running&&!mode&&!won)openModal('pause');
+  if(document.hidden&&running){
+    save('endless-best',best);
+    if(!mode&&!track.crash)openModal('pause');
+  }
 });
-let progress;
-try{progress=JSON.parse(read('progress'))}catch{}
-if(!Number.isInteger(progress?.next)||!levels[progress.next]||!Number.isSafeInteger(progress.score)||progress.score<0){
-  progress={next:0,score:0};
-}
-score=progress.score;remix=Boolean(progress.remix);level(progress.next);
+start(false);setAim(aim);
 window.addEventListener('resize',resize);
 resize();requestAnimationFrame(frame);
 })();
